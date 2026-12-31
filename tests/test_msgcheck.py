@@ -39,6 +39,53 @@ def test_read() -> None:
         PoFile(local_path("fr_does_not_exist.po")).read()
 
 
+def test_read_with_context(tmp_path: Path) -> None:
+    """Keep the header and check both translations of the same contextual msgid."""
+    path = tmp_path / "ja.po"
+    path.write_text(
+        'msgid ""\n'
+        'msgstr "Language: ja\\n"\n\n'
+        'msgctxt "menu"\n'
+        'msgid "Close."\n'
+        'msgstr "閉じる"\n\n'
+        'msgctxt "dialog"\n'
+        'msgid "Close."\n'
+        'msgstr "閉じる。"\n',
+        encoding="utf-8",
+    )
+    po_file = PoFile(str(path))
+    po_file.read()
+    assert po_file.props["language"] == "ja"
+    assert [msg.line for msg in po_file.msgs] == [1, 5, 9]
+    reports = PoCheck().check_pofile(po_file)
+    assert [(report.line, report.idmsg) for report in reports] == [(5, "punct")]
+
+
+def test_plural_before_context(tmp_path: Path) -> None:
+    """Finish plural translations before a multiline context, keeping flags on the following message."""
+    path = tmp_path / "fr.po"
+    path.write_text(
+        'msgid "one file"\n'
+        'msgid_plural "files"\n'
+        'msgstr[0] "un fichier"\n'
+        'msgstr[1] "fichiers"\n\n'
+        "#, fuzzy, python-format\n"
+        'msgctxt ""\n'
+        '"toolbar"\n'
+        'msgid "Open %s"\n'
+        'msgstr "Ouvrir %s"\n',
+        encoding="utf-8",
+    )
+    po_file = PoFile(str(path))
+    po_file.read()
+    plural, contextual = po_file.msgs
+    assert plural.messages == [("files", "un fichier"), ("files", "fichiers")]
+    assert not plural.fuzzy
+    assert contextual.line == 9
+    assert contextual.fuzzy
+    assert contextual.fmt == "python"
+
+
 def test_extract() -> None:
     """Test extract on a gettext file."""
     po_check = PoCheck()
