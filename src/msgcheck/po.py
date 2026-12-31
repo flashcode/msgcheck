@@ -351,7 +351,6 @@ class Checker:
         self.msgfmt: str | None = None
         self.msg: dict[str, str] = {}
         self.msgcurrent = ""
-        self.oldmsgcurrent = ""
 
     def check_line(self, line: str) -> tuple[int, bool, str | None, bool, dict[str, str]] | None:
         """Check a line of a PO file."""
@@ -369,32 +368,27 @@ class Checker:
         if line.startswith("msg"):
             match = re.match(r"([a-zA-Z0-9-_]+(\[\d+\])?)[ \t](.*)", line)
             if match:
-                self.oldmsgcurrent = self.msgcurrent
+                # A new entry can start with msgctxt before its msgid. Finish
+                # the previous translation while msgcurrent still names msgstr.
+                if match.group(1) in {"msgctxt", "msgid"}:
+                    message = self.last_check()
+                    self.msg = {}
                 self.msgcurrent = match.group(1)
                 line = match.group(3)
                 if self.msgcurrent == "msgid":
-                    if self.oldmsgcurrent.startswith("msgstr"):
-                        message = (
-                            self.numline_msgid,
-                            self.msgfuzzy,
-                            self.msgfmt,
-                            self.msgnoqa,
-                            self.msg,
-                        )
                     self.msgfuzzy = self.fuzzy
                     self.msgnoqa = self.noqa
                     self.fuzzy = False
                     self.noqa = False
                     self.msgfmt = self.fmt
                     self.fmt = None
-                    self.msg = {}
                     self.numline_msgid = self.numline
         if self.msgcurrent and line.startswith('"'):
             self.msg[self.msgcurrent] = self.msg.get(self.msgcurrent, "") + line[1:-1]
         return message
 
     def last_check(self) -> tuple[int, bool, str | None, bool, dict[str, str]] | None:
-        """Consume the last message (after all lines were read)."""
+        """Return the completed translation at the next entry or end of file."""
         if self.msgcurrent.startswith("msgstr"):
             return (
                 self.numline_msgid,
