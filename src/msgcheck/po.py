@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2009-2026 Sébastien Helleu <flashcode@flashtux.org>
+# SPDX-FileCopyrightText: 2009-2027 Sébastien Helleu <flashcode@flashtux.org>
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -13,6 +13,8 @@ import re
 import subprocess
 import tempfile
 from codecs import escape_decode
+from codecs import lookup as codecs_lookup
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -435,7 +437,10 @@ class PoFile:
                 re.IGNORECASE,
             )
             if match:
-                self.props["charset"] = match.group(1)
+                # ignore unknown charset (for example the template value "CHARSET")
+                with suppress(LookupError):
+                    codecs_lookup(match.group(1))
+                    self.props["charset"] = match.group(1)
         self.msgs.append(
             PoMessage(
                 self.filename,

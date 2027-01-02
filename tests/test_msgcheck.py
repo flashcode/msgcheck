@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2009-2026 Sébastien Helleu <flashcode@flashtux.org>
+# SPDX-FileCopyrightText: 2009-2027 Sébastien Helleu <flashcode@flashtux.org>
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -84,6 +84,24 @@ def test_plural_before_context(tmp_path: Path) -> None:
     assert contextual.line == 9
     assert contextual.fuzzy
     assert contextual.fmt == "python"
+
+
+@pytest.mark.parametrize("context", ["", 'msgctxt "menu"\n'])
+def test_read_unknown_charset(tmp_path: Path, context: str) -> None:
+    """Fall back to UTF-8 when the charset in the header is unknown."""
+    path = tmp_path / "fr.po"
+    path.write_text(
+        'msgid ""\n'
+        'msgstr "Content-Type: text/plain; charset=CHARSET\\n"\n\n'
+        f"{context}"
+        'msgid "Closed"\n'
+        'msgstr "Fermé"\n',
+        encoding="utf-8",
+    )
+    po_file = PoFile(str(path))
+    po_file.read()
+    assert po_file.props["charset"] == "utf-8"
+    assert po_file.msgs[-1].messages == [("Closed", "Fermé")]
 
 
 def test_extract() -> None:
